@@ -16,6 +16,11 @@ POOCH is a Snakemake-based pipeline for assigning chromosome labels and determin
 The input contigs do not need to be telomere-to-telomere assemblies and may consist of multiple scaffolds, but they must be correctly assigned to their respective haplotypes.
 <img src="figures/inputContigs.png" alt="input Contigs" width="1000">
 
+## Paper data
+
+* The scripts and data used in this study are available in a separate GitHub repository: [link](https://github.com/jjuhyunkim/Pooch_paper).
+* The GRCh38 coordinates of the iDMRs and differential methylation levels at individual CpG sites are available on the UCSC Genome Browser: [link](https://genome-test.gi.ucsc.edu/s/juhyunkim/Imprinting_on_GRCh38).
+
 ## Installation
 
 ```bash
