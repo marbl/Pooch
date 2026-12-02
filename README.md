@@ -135,8 +135,8 @@ At least one data input is required:
 
 ```bash
 ./pooch-prediction \
-	-m1 sample.hap1.bed \
-	-m2 sample.hap2.bed \
+	-m1 sample.hap1.bed \ # or sample.hap1.bw
+	-m2 sample.hap2.bed \ # of sample.hap2.bw 
 	--chain_hap1 sample.hap1_to_chm13.chain \
 	--chain_hap2 sample.hap2_to_chm13.chain 
 ```
