@@ -53,6 +53,8 @@ pip install .
 - Builds chain-based chromosome assignments
 - Predicts parent-of-origin labels per chromosome
 
+For female samples, chromosome X prediction uses the difference in XIST promoter methylation proportions between Hap1 and Hap2 (`XIST_diff = Hap1 - Hap2`). If the proportion is missing for either haplotype, the workflow uses 0 for that haplotype and continues chromosome X prediction. If both proportions are missing, `XIST_diff` is 0.
+
 ### Pipeline at a Glance
 
 ```bash
@@ -77,7 +79,7 @@ The most time-consuming step is `step02_align`, and its runtime depends on the s
 
 ## Input Modes
 
-Choose exactly one genome mode:
+When providing a genome FASTA, choose one of these modes:
 
 1. Personalized genome mode: `--personalized_genome` plus haplotype names provided with `--hap1_name` and `--hap2_name`. For example, if your assembly has contigs named as below:
 	```bash
@@ -101,7 +103,10 @@ At least one data input is required:
 	chr22_1 10637   10638   16      16
 	chr22_1 10655   10656   16      14
 	```
-4. `--met_hap1_on_ref` and `--met_hap2_on_ref`: per-haplotype methylation BED files already lifted over to reference coordinates, formatted the same way as above.
+4. `-m1` (`--met_hap1`) and `-m2` (`--met_hap2`): per-haplotype methylation BED or bigWig files in personalized-genome coordinates. Supply both files together. BED files use the five columns shown above.
+5. `-m1r` (`--met_hap1_on_ref`) and `-m2r` (`--met_hap2_on_ref`): per-haplotype methylation BED files already lifted over to reference coordinates, using the same five-column format. Supply both files together.
+
+Use `--chain_hap1` and `--chain_hap2` to supply precomputed chains that map each haplotype's personalized coordinates to the model reference (CHM13 by default). Both plain `.chain` and gzip-compressed `.chain.gz` files are accepted. With both chains and `-m1`/`-m2`, you can omit the genome FASTA inputs. To have Pooch generate the chains, supply `--reference` and a genome FASTA input mode.
 
 ## Quick Start
 
@@ -131,15 +136,17 @@ At least one data input is required:
 	--bam sample.pri.bam
 ```
 
-### 3) Bed (or Bigwig) of methylation on personalized genome + chain file
+### 3) Per-haplotype methylation BED or bigWig + precomputed chains
 
 ```bash
 ./pooch-prediction \
-	-m1 sample.hap1.bed \ # or sample.hap1.bw
-	-m2 sample.hap2.bed \ # of sample.hap2.bw 
+	-m1 sample.hap1.bed \
+	-m2 sample.hap2.bed \
 	--chain_hap1 sample.hap1_to_chm13.chain \
-	--chain_hap2 sample.hap2_to_chm13.chain 
+	--chain_hap2 sample.hap2_to_chm13.chain
 ```
+
+You can also pass bigWig files (e.g. `sample.hap1.bw` and `sample.hap2.bw`) to `-m1` and `-m2`. BigWig input requires `bigWigToBedGraph` on `PATH`.
 
 ### 4) Dry run before execution
 
