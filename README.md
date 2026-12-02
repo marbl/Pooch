@@ -31,7 +31,7 @@ tar -zxvf v${version}.tar.gz
 cd Pooch-${version}
 
 # create the environment from the provided yml file
-mamba env create -n pooch -f Pooch_environment.yml
+mamba env create -n pooch -f environment.yml
 
 # activate the environment
 mamba activate pooch
@@ -131,12 +131,14 @@ At least one data input is required:
 	--bam sample.pri.bam
 ```
 
-### 3) Liftover methylation BED files only (skip alignment and methylation calling)
+### 3) Bed (or Bigwig) of methylation on personalized genome + chain file
 
 ```bash
 ./pooch-prediction \
-	--met_hap1_on_ref sample.hap1.liftover_to_ref.bed \
-	--met_hap2_on_ref sample.hap2.liftover_to_ref.bed
+	-m1 sample.hap1.bed \
+	-m2 sample.hap2.bed \
+	--chain_hap1 sample.hap1_to_chm13.chain \
+	--chain_hap2 sample.hap2_to_chm13.chain 
 ```
 
 ### 4) Dry run before execution
