@@ -130,11 +130,22 @@ def _parseArgs():
             options that should be mutually exclusive are used together.
     '''
 
-    parser = argparse.ArgumentParser(prog=sys.argv[0], description="Create a 'methyl' dataset from bedmethyl files, possibly filtering by DSS's DMRs and/or DMLs (for training) or by the positions in a model (for prediction). A 'methyl' dataset is a precursor to the final matrix that will be trained on. This dataset type has methylation values between 0 and 1 at every position for every haplotype, thus it has a column labeling the haplotype, a column labeling the sample, optionally other label columns, and the main data columns are positions with the values being the methylation state (float between 0 and 1).")
-    parser.add_argument("-c", "--chr", metavar="STR", type=str, action="store", dest="chrom", help="The chromosome to run. Technically, this could be any sequence identifier from a fasta file. It should match the sequence ID. Thus, if your fasta file has \"chrX\", provide \"chrX\", not \"X\".", required=True)
-    parser.add_argument("-E", "--error-exit", action="store_true", dest="error_exit", help="When reading and filtering bedmethyl files, raise exception on subprocess shell error (non-zero exit code) or when filtering (e.g., via -R) leaves zero CpGs. Without this flag, the behavior is to proceed with dataset creation but without the sample that the error occurred on.", required=False)
+    parser = argparse.ArgumentParser(prog=sys.argv[0], description="Create a 'methyl' dataset from four- or five-column BED or bigWig files, optionally filtering by DSS's DMRs and/or DMLs (for training) or by the positions in a model (for prediction). Each row contains the sample and haplotype labels and methylation fractions per position. Four-column BED stores the proportion in column 4. Five-column BED stores coverage in column 4 and the methylated count in column 5. bigWig values can be proportions (0 to 1) or percentages (0 to 100) and are assigned to the zero-based start of each interval.")
+    parser.add_argument(
+        "-c", "--chr", metavar="STR", dest="chrom", required=True,
+        help="Chromosome or sequence ID. For bigWig sequence names containing '#', "
+             "you can specify the full name or the part after the last '#'.",
+    )
+    parser.add_argument("-E", "--error-exit", action="store_true", dest="error_exit", help="Raise an exception on a dataset creation error while reading or filtering an input file. Without this flag, omit the affected sample.", required=False)
     #parser.add_argument("-i", "--input-dir", metavar="DIR", type=pl.Path, action="store", dest="input_dir", help="The input directory to read bedmethyls files from. [default: $PWD]", default=".", required=False)
-    parser.add_argument("-i", "--input-fofn", metavar="PATH", type=pl.Path, action="store", dest="input_paths", nargs='+', help="Provide one or two PATHS. Only the first is required. The first is a TSV file with 3 columns: (1) sample ID, (2) haplotype, and (3) path to BED file. The BED file path must be absolute or relative to the second PATH provided to this option. If omitted, the second PATH is assumed to be ${PWD}.", default=[], required=True)
+    parser.add_argument("-i", "--input-fofn", metavar="PATH", type=pl.Path, action="store", dest="input_paths", nargs='+', help="Provide a headerless TSV with three columns (sample ID, haplotype, path to a BED or bigWig file). bigWig files use .bw or .bigWig extensions and require pyBigWig. Relative input paths are resolved from the optional second PATH, or from the current directory if omitted.", default=[], required=True)
+    parser.add_argument(
+        "--bigwig-percent",
+        action="store_true",
+        help="Treat every bigWig as percentages (0 to 100), even if all values on the "
+             "requested chromosome are at most 1. By default, each bigWig is scaled by "
+             "0.01 only when a value on that chromosome exceeds 1.",
+    )
     parser.add_argument("-l", "--log-file", metavar="FILE", type=pl.Path, action="store", dest="logfn", help="The output file to write logging output to. [default: no log file]", default=None, required=False)
     parser.add_argument("-o", "--output-file", metavar="FILE", type=pl.Path, action="store", dest="outfn", help="The output file to write the dataset to.", required=True)
     #parser.add_argument("-s", "--samples", metavar="STR", type=str, action="store", dest="samples", nargs='+', help="Either (a) the input file with a list of samples one per line or (b) a list of samples provided directly as subsequent arguments.", required=True)
@@ -169,62 +180,80 @@ def _parseArgs():
 
 #---------------------- Functions -------------------------------------------||
 def readOneInputBedMethylFile(in_fn, chrom):
-    '''
-    Read one input bedmethyl file from ONT's modkit into a pandas DataFrame.
+    """Read BED rows for chrom, returning proportions or the two count columns."""
+    in_fn = pl.Path(in_fn)
+    grep_cmd = "zgrep" if in_fn.name.endswith(".gz") else "grep"
+    cmd = [grep_cmd, "-E", "-e", f"^{re.escape(chrom)}\t", "--", str(in_fn)]
 
-    The columns we want (1-based) are 1 (chrom; str), 2 (pos; int), 10
-    (Nvalid_cov; int), and 12 (Nmod; int). Only the chromosome (or other
-    sequence identifier) will be read. For speed, the entire file is not read
-    with pd.read_csv as you might normally expect. Instead, a process is
-    spawned to `grep` (or `zgrep`) the bedmethyl lines for the chromosome of
-    interest. The appropriate columns are extracted at this time via `cut`.
-    This limits the amount of data that must be processed by read_csv (and type
-    checked, etc.) only to be dropped immediately after to get only the columns
-    of interest. The resulting dataframe will have the 4 columns described. The
-    chrom column will be of type str. The other columns will be of type uint64.
+    with Popen(cmd, stdout=PIPE) as process:
+        try:
+            data = pd.read_csv(
+                process.stdout, sep="\t", header=None,
+                dtype={0: "str", 1: "uint64", 3: "str", 4: "str"},
+            )
+        except ValueError as exc:
+            raise DatasetCreationException(f"Could not read BED data for {chrom} from {in_fn}: {exc}") from exc
+        if process.wait() != 0:
+            raise DatasetCreationException(
+                f"{grep_cmd} exited with status {process.returncode} while reading {chrom} from {in_fn}."
+            )
 
-    Args:
-        in_fn (str, pl.Path): the input filename of the bedmethyl file. May be
-            gzipped (i.e., end in .gz).
-        chrom (str): the chromosome (or other sequence identifier).
+    try:
+        if data.shape[1] == 4:
+            data = data.rename(columns={0: "chrom", 1: "pos", 3: "mod_frac"}).drop(columns=2)
+            return data.astype({"mod_frac": "float64"})
 
-    Returns:
-        pd.DataFrame: The Pandas DataFrame created from reading in the input bedmethyl file.
+        if data.shape[1] == 5:
+            data = data.rename(columns={0: "chrom", 1: "pos", 3: "Nvalid_cov", 4: "Nmod"}).drop(columns=2)
+            return data.astype({"Nvalid_cov": "uint64", "Nmod": "uint64"})
+    except (ValueError, OverflowError) as exc:
+        raise DatasetCreationException(f"Invalid BED values in {in_fn} for {chrom}: {exc}") from exc
 
-    Raises:
-        DatasetCreationException: if the spawned process returns with non-zero
-            exit code and/or the file is empty (or has no entries for the
-            desired chromosome).
-    '''
+    raise DatasetCreationException(f"Expected 4 or 5 BED columns in {in_fn}, found {data.shape[1]}.")
 
-    #                          1          2            4         5     <-- column numbers in original file for `cut`
-    #column_names = [      "chr",     "pos",          "N",       "X"]  # <-- column names desired for DSS (which doesn't matter here, just specifying for reference)
-    #column_names = [    "chrom",   "start", "Nvalid_cov",    "Nmod"]  # <-- column names according to bedmethyl spec
-    column_names  = [    "chrom",     "pos", "Nvalid_cov",    "Nmod"]  # <-- column names I want to use
-    #                        str        int           int        int
 
-    grep_cmd = "grep"
-    if in_fn.name.endswith(".gz"): grep_cmd = "zgrep"
-    cmd = f"set -o pipefail; {grep_cmd} -Ew ^{chrom} {in_fn} | cut -d $'\\t' -f 1,2,4,5"
-    #cmd = f"set -o pipefail; {grep_cmd} -Ew ^{chrom} {in_fn} "
-    
+def _readInputMethylation(in_fn, chrom, bigwig_percent=False):
+    """Return chrom, zero-based pos, and mod_frac from BED or bigWig."""
+    if in_fn.suffix.lower() not in {".bw", ".bigwig"}:
+        data = readOneInputBedMethylFile(in_fn, chrom)
+        if "mod_frac" in data.columns:
+            return data
+        data["mod_frac"] = data["Nmod"].astype("float64") / data["Nvalid_cov"]
+        return data.drop(columns=["Nvalid_cov", "Nmod"])
 
-    data = None
-    with Popen(cmd, shell=True, executable="bash", stdout=PIPE) as process:
-        data = pd.read_csv  (   process.stdout,
-                                sep='\t',
-                                header=None,
-                                names=column_names,
-                                dtype=defaultdict(lambda: "uint64", chrom="str")
-                            )
-        process.wait()
-        if process.returncode != 0:
-            raise DatasetCreationException(f"Command `{cmd}` exited with non-zero exit code {process.returncode}.")
-    
-    #if len(data) == 0:
-    #    raise DatasetCreationException(f"Dataset for {chrom} from {in_fn} has zero rows. Hmmm...") # should have returned non-zero exit code already.
+    import pyBigWig
 
-    return data
+    try:
+        bigwig = pyBigWig.open(str(in_fn))
+        if bigwig is None:
+            raise DatasetCreationException(f"Could not open bigWig file {in_fn}.")
+        with bigwig:
+            if not bigwig.isBigWig():
+                raise DatasetCreationException(f"{in_fn} is not a bigWig file.")
+            sequences = bigwig.chroms()
+            sequence_name = chrom
+            if sequence_name not in sequences:
+                matches = [name for name in sequences if name.rsplit("#", 1)[-1] == chrom]
+                if len(matches) > 1:
+                    names = ", ".join(matches)
+                    raise DatasetCreationException(
+                        f"Multiple bigWig sequences match {chrom} in {in_fn}: {names}. "
+                        "Specify the full sequence name with --chr."
+                    )
+                sequence_name = matches[0] if matches else None
+            intervals = bigwig.intervals(sequence_name) if sequence_name is not None else None
+    except RuntimeError as exc:
+        raise DatasetCreationException(f"Could not read {chrom} from bigWig file {in_fn}: {exc}") from exc
+
+    if not intervals:
+        raise DatasetCreationException(f"No intervals for {chrom} in bigWig file {in_fn}.")
+
+    data = pd.DataFrame.from_records(intervals, columns=["pos", "end", "mod_frac"])
+    if bigwig_percent or data["mod_frac"].max() > 1:
+        data["mod_frac"] *= 0.01
+    data["pos"] = data["pos"].astype("uint64")
+    data["chrom"] = sequence_name.rsplit("#", 1)[-1]
+    return data.drop(columns="end")
 
 def filterSignificantLoci(loci, sig_loci):
     '''
@@ -598,7 +627,7 @@ def _main():
     # ---------------------------------------------------------------------- #
     # load in the bedmethyl files, filtering each one individually as needed #
     # ---------------------------------------------------------------------- #
-    logger.info(f"Loading the the bedmethyl files for the specified samples")
+    logger.info("Loading methylation files for the specified samples")
     start = timer()
     #hap_cats = pd.CategoricalDtype(categories=["Maternal", "Paternal"], ordered=False)
     hap_cats = bedmethyls_df["haplotype"].dtype
@@ -615,7 +644,7 @@ def _main():
         if sample in samples_to_skip: continue
 
         try:
-            data_1file = None
+            data_1file = _readInputMethylation(input_fn, args.chrom, bigwig_percent=args.bigwig_percent)
 
             if args.dss_dmls_fn:
                 # filter by loci (which loci may already have been filtered by
@@ -627,7 +656,7 @@ def _main():
                 msg = f"Filtering input CpGs from {sample} {hap} using DSS's DMLs"
                 if args.dss_dmrs_fn: msg += " (which DMLs were previously filtered by DSS's DMRs)"
                 logger.debug(msg)
-                data_1file = filterSignificantLoci(readOneInputBedMethylFile(input_fn, args.chrom), loci) # note: will have NAs if no match in input for sites in `loci`
+                data_1file = filterSignificantLoci(data_1file, loci) # note: will have NAs if no match in input for sites in `loci`
                 
             elif args.dss_dmrs_fn:
                 # filter by region. If we've entered this block, then
@@ -637,25 +666,23 @@ def _main():
                 # didn't report as significant, even if they are in a region
                 # that was considered significant.
                 logger.debug(f"Filtering input CpGs from {sample} {hap} using DSS's (possibly filtered) DMRs")
-                data_1file = filterRegions(readOneInputBedMethylFile(input_fn, args.chrom), regions)
+                data_1file = filterRegions(data_1file, regions)
 
             elif args.model_file:
                 # use model to do filtering
                 logger.debug(f"Filtering input CpGs from {sample} {hap} using provided model ({args.model_file})")
-                data_1file = filterByModel(readOneInputBedMethylFile(input_fn, args.chrom), model)
+                data_1file = filterByModel(data_1file, model)
                 # data_1file['chrom'] = args.chrom.astype(str) # juhyun added
                 # print(data_1file.shape)
 
             else:
                 logger.debug(f"No filtering applied to input CpGs from {sample} {hap}")
-                data_1file = readOneInputBedMethylFile(input_fn, args.chrom) # juhyun added
 
-            # filtering done. Now add mod_frac, remove uneeded columns, add Sample and Label, and pivot
+            # Filtering is done. Add the sample and haplotype labels and pivot.
             
             
-            logger.debug(f"Using the (possibly filtered) CpGs from {sample} {hap} which currently has {len(data_1file)} CpGs. Calculating mod_frac, removing uneeded columns, adding Sample and Label columns, and pivoting (wide).")
-            data_1file["mod_frac"] = data_1file["Nmod"].astype("float64") / data_1file["Nvalid_cov"]
-            data_1file.drop(columns=["chrom","Nmod","Nvalid_cov"], inplace=True)
+            logger.debug(f"Pivoting {len(data_1file)} CpGs from {sample} {hap} into dataset columns.")
+            data_1file.drop(columns="chrom", inplace=True)
             # print(data_1file.shape)
             # print(data_1file.head(4))
             data_1file.index = pd.RangeIndex(len(data_1file))
@@ -680,7 +707,7 @@ def _main():
         except DatasetCreationException as e:
             if args.error_exit:
                 raise
-            logger.warning(f"Caught DatasetCreationException when reading bedmethyl file for {sample} {hap}. Since the -E|--error-exit flag was not provided, this warning message is issued instead an exception being raised. The exception's message would have been \"{e}\". Now, this sample ({sample}) will be excluded from the resulting dataset (both this hap ({hap}) and the other hap).")
+            logger.warning(f"Omitting both haplotypes for sample {sample} after failing to process {input_fn} ({hap}): {e}")
             samples_to_skip.add(sample)
             #break # break out of haplotype loop
 
@@ -712,7 +739,7 @@ def _main():
     # exit if there is nothing in our dataset #
     # --------------------------------------- #
     if len(dataset) == 0:
-        err = "After attempting to process all bedmethyl files, the dataset list (a list of DataFrames) was empty."
+        err = "No samples remained after processing the methylation files."
         logger.error(err)
         raise DatasetCreationException(err)
 
@@ -761,7 +788,7 @@ def _main():
     # ------------------------------------------------------------ #
 
     # report on the final dataset
-    logger.info(f"dataset (from the lifted bedmethyl files, not directly DSS's DMLs output) have been loaded and the column names (positions) have been sorted. Entries in the bedmethyl files were filtered, if requested, according to input parameters.")
+    logger.info("Loaded the methylation dataset and sorted its position columns.")
     logger.debug(f"This is what that the dataset looks like: {dataset.shape}\n" + headTailDataframeForReporting(dataset))
     logger.debug(f"The dtypes for each column are as follows:\n{dataset.dtypes}")
 

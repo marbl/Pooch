@@ -41,14 +41,26 @@ if [ "$sex" == "Female" ] && [ "$chr" == "chrX" ]; then
 	echo -e "Calculate XIST activity" 
 	this_script="$(realpath "$(dirname "$0")")"
 	xist_bed=$this_script/../../resources/xist_promoter.bed
-	hap1_xist_methylation_proportion=$(bedtools intersect -a $xist_bed -b $hap1_met -wa -wb | bedtools merge -i - -c 7,8 -o sum,sum | \
-	awk -v hap="hap1" -v sample=$sample '{print $0,sample,hap}' OFS='\t' | awk '{print $5/$4}')
-	hap2_xist_methylation_proportion=$(bedtools intersect -a $xist_bed -b $hap2_met -wa -wb | bedtools merge -i - -c 7,8 -o sum,sum | \
-	awk -v hap="hap2" -v sample=$sample '{print $0,sample,hap}' OFS='\t' | awk '{print $5/$4}')
-	diff=$(awk -v h1="$hap1" -v h2="$hap2" 'BEGIN {print h1 - h2}')
-	echo -e "Sample\tXIST_diff" > $mainDir/prediction/xist_level.tsv
-	echo -e "$sample\t$diff" >> $mainDir/prediction/xist_level.tsv
-	predict_script=$pooch_tool_dir/predict_parent_origin_xist.py
+	xist_proportion() (
+		set -o pipefail
+		bedtools intersect -a "$xist_bed" -b "$1" -wa -wb | awk '
+			NF == 7 { proportion += $7; loci++ }
+			NF == 8 { coverage += $7; methylated += $8 }
+			END {
+				if (coverage > 0) print methylated / coverage
+				else if (loci > 0) print proportion / loci
+				else print 0
+			}'
+	)
+	if ! hap1_xist_methylation_proportion=$(xist_proportion "$hap1_met") ||
+	   ! hap2_xist_methylation_proportion=$(xist_proportion "$hap2_met"); then
+		echo "Warning: could not read XIST promoter methylation." >&2
+		exit 1
+	fi
+
+	diff=$(awk -v h1="$hap1_xist_methylation_proportion" -v h2="$hap2_xist_methylation_proportion" 'BEGIN {print h1 - h2}')
+	printf 'Sample\tXIST_diff\n%s\t%s\n' "$sample" "$diff" > "$mainDir/prediction/xist_level.tsv"
+	predict_script=$pooch_tool_dir/predict_XIST_adjust.py
 	predict_param="--xist $mainDir/prediction/xist_level.tsv"
 	createMethylDataset_script=$pooch_tool_dir/createMethylDataset_xist.py
 else

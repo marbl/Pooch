@@ -12,6 +12,8 @@ FASTQ 				= 	config.get("fastq_input", "")
 PLATFORM 			= 	config.get("platform_input", "")
 BAM 				= 	config.get("bam_input", "")
 MET_ON_PERSONALIZEDGENOME 	= 	config.get("metbed_input", "")
+MET_HAP1 = config.get("met_hap1", "")
+MET_HAP2 = config.get("met_hap2", "")
 MET_HAP1_REFERENCE_BED		=	config.get("met_hap1_on_reference", "")
 MET_HAP2_REFERENCE_BED		=	config.get("met_hap2_on_reference", "")
 SAMPLE 				= 	config.get("output_prefix", "")
@@ -82,6 +84,8 @@ if BAM:
 # if matbed file is provided, skip methylation calling step
 if MET_ON_PERSONALIZEDGENOME:
     print(f"Methylation bed file provided: {MET_ON_PERSONALIZEDGENOME_PATH}. Skipping methylation calling step.")
+if MET_HAP1 and MET_HAP2:
+    print(f"Haplotype methylation files provided: {MET_HAP1}, {MET_HAP2}. Skipping methylation calling step.")
 if CHAIN_HAP1 and CHAIN_HAP2:
     print(f"Chain files provided: {CHAIN_HAP1}, {CHAIN_HAP2}. Skipping chain generation step.")
 if PERSONALIZEDGENOME_HAP1 and PERSONALIZEDGENOME_HAP2:
@@ -110,6 +114,7 @@ rule step00_methylation_tag_check:
         fastqs = FASTQ_FILES,
         bam = BAM,
         metbed = MET_ON_PERSONALIZEDGENOME,
+        split_methylation = bool(MET_HAP1 and MET_HAP2),
         met_hap1_ref = MET_HAP1_REFERENCE_BED,
         met_hap2_ref = MET_HAP2_REFERENCE_BED
     resources:
@@ -132,6 +137,10 @@ rule step00_methylation_tag_check:
             echo "Methylation bed file provided: {params.metbed}. Skipping methylation tag check."
             touch {output.check}
         
+        elif [ "{params.split_methylation}" = "True" ]; then
+            echo "Haplotype methylation files provided. Skipping methylation tag check."
+            touch {output.check}
+
         elif [ -n "{params.met_hap1_ref}" ] && [ -n "{params.met_hap2_ref}" ]; then
             echo "Methylation bed lifted over to CHM13 are provided. Skipping methylation tag check."
             touch {output.check}
@@ -222,8 +231,8 @@ rule step03_make_chain:
 #    input:
 #        reference=REF
     output:
-        chain_hap1_inv=CHAIN_HAP1_PATH,
-        chain_hap2_inv=CHAIN_HAP2_PATH,
+        chain_hap1_inv=DEFAULT_CHAIN_HAP1,
+        chain_hap2_inv=DEFAULT_CHAIN_HAP2,
     log:
         f"{OUTDIR}/chain/{SAMPLE}.makeChain.log"
     params:
@@ -294,7 +303,7 @@ rule step04_call_methylation:
 ########################################
 rule step05_liftover_hap1:
     input:
-        matbed=lambda wildcards: MET_ON_PERSONALIZEDGENOME_PATH if MET_ON_PERSONALIZEDGENOME_PATH else f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed",
+        matbed=MET_HAP1 or MET_ON_PERSONALIZEDGENOME_PATH,
         chain=lambda wildcards: CHAIN_HAP1_PATH
     output:
         ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed"
@@ -310,17 +319,18 @@ rule step05_liftover_hap1:
     shell:
         """
         exec > >(tee -a {log}) 2>&1
-        sh {SCRIPTS_DIR}/05.liftover_to_otherRef.sh \
-        {input.matbed} \
-        {params.mainDir} \
-        {params.sample} \
-        {params.hap_num} \
-        {input.chain}
+        bash {SCRIPTS_DIR:q}/05.liftover_to_otherRef.sh \
+        {input.matbed:q} \
+        {params.mainDir:q} \
+        {params.sample:q} \
+        {params.hap_num:q} \
+        {input.chain:q} \
+        {output.ref_bed:q}
         """
 
 rule step05_liftover_hap2:
     input:
-        matbed=lambda wildcards: MET_ON_PERSONALIZEDGENOME_PATH if MET_ON_PERSONALIZEDGENOME_PATH else f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed",
+        matbed=MET_HAP2 or MET_ON_PERSONALIZEDGENOME_PATH,
         chain=lambda wildcards: CHAIN_HAP2_PATH
     output:
         ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed"
@@ -336,12 +346,13 @@ rule step05_liftover_hap2:
     shell:
         """
         exec > >(tee -a {log}) 2>&1
-        sh {SCRIPTS_DIR}/05.liftover_to_otherRef.sh \
-        {input.matbed} \
-        {params.mainDir} \
-        {params.sample} \
-        {params.hap_num} \
-        {input.chain}
+        bash {SCRIPTS_DIR:q}/05.liftover_to_otherRef.sh \
+        {input.matbed:q} \
+        {params.mainDir:q} \
+        {params.sample:q} \
+        {params.hap_num:q} \
+        {input.chain:q} \
+        {output.ref_bed:q}
         """
 
 ########################################
@@ -367,13 +378,13 @@ rule step06_chromAssign:
         """
         exec > >(tee -a {log}) 2>&1
         echo "Assigning chromosomes for {params.sample}"
-        sh {SCRIPTS_DIR}/06.ChromosomeAssign.sh \
+        bash {SCRIPTS_DIR:q}/06.ChromosomeAssign.sh \
         {params.mainDir} \
         {params.sample} \
         {params.REF_NAME} \
         {params.min_align_length} \
-        {input.hap1_chain} \
-        {input.hap2_chain}
+        {input.hap1_chain:q} \
+        {input.hap2_chain:q}
         """
 
 ########################################
@@ -499,27 +510,21 @@ rule step09_cleaning_output:
     resources:
         mem_mb = lambda wildcards, attempt: attempt * 10000
     threads: THREADS 
-    run: 
-        import os
+    run:
+        import csv
+        from pathlib import Path
 
-        output_lines = []
-        sample = params.sample
-        outdir = params.mainDir
-        ref = params.REF_NAME
-
-        for filepath in input.prediction:
-            
-            filename = os.path.basename(filepath)
-            chrom = filename.replace(".predict.out", "")
-
-            with open(filepath) as f:
-                for line in f:
-                    line = line.rstrip("\n")
-                    if not line.startswith("Sample"):
-                        output_lines.append(f"{line}\t{chrom}")
-
-        with open(output.prediction_concat, "w") as f:
-            f.write("Sample\tLeftOpHapLabel\tRightOpHapLabel\tLeftHapPredictedOrigin\tRightHapPredictedOrigin\tPredictProb_Maternal-Paternal\tPredictProb_Paternal-Maternal\tPredictionCorrect\tChrom\n")
-            for out in output_lines:
-                f.write(out + "\n")
-        
+        columns = [
+            "Sample", "LeftOpHapLabel", "RightOpHapLabel", "LeftHapPredictedOrigin",
+            "RightHapPredictedOrigin", "PredictProb_Maternal-Paternal",
+            "PredictProb_Paternal-Maternal", "PredictionCorrect",
+        ]
+        with open(output.prediction_concat, "w", newline="") as out:
+            writer = csv.DictWriter(out, fieldnames=columns + ["Chrom"], delimiter="\t",
+                                    lineterminator="\n", extrasaction="ignore")
+            writer.writeheader()
+            for filepath in input.prediction:
+                chrom = Path(filepath).name.removesuffix(".predict.out")
+                with open(filepath, newline="") as fh:
+                    for row in csv.DictReader(fh, delimiter="\t"):
+                        writer.writerow({**row, "Chrom": chrom})

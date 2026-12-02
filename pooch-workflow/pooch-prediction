@@ -31,6 +31,8 @@ ALIGNER="aligner=Winnowmap2"
 BAM=""
 ## input methylation calling bed file
 METBED=""
+MET_HAP1=""
+MET_HAP2=""
 ## input chain files
 CHAIN_HAP1=""
 CHAIN_HAP2=""
@@ -95,7 +97,10 @@ Haplotype labels:
 Sequence or methylation inputs, provide at least one path:
     -f,   --fastq FILE                 FASTQ reads; requires genome input mode and platform
     -b,   --bam FILE                   BAM alignments; requires platform
-    -met, --metbed FILE                Methylation BED file
+    -met, --metbed FILE                Combined methylation BED in personalized coordinates
+    -m1,  --met_hap1 FILE              Haplotype 1 BED or bigWig in personalized coordinates
+    -m2,  --met_hap2 FILE              Haplotype 2 BED or bigWig in personalized coordinates
+                                        Use together with two chains, or with inputs for chain generation
     -m1r, --met_hap1_on_ref FILE       Haplotype 1 methylation BED already lifted to reference
     -m2r, --met_hap2_on_ref FILE       Haplotype 2 methylation BED already lifted to reference
 
@@ -123,6 +128,8 @@ Examples:
 
     $(basename "$0") -r chm13.fa --hap1_fa sample.hap1.fa --hap2_fa sample.hap2.fa \\
         -h1 maternal -h2 paternal -b sample.bam -p ONT -o sampleA -d pooch_out
+
+    $(basename "$0") -m1 hap1.bw -m2 hap2.bw --chain_hap1 hap1.chain.gz --chain_hap2 hap2.chain.gz
 
     $(basename "$0") -r chm13.fa -m1r hap1.ref.bed -m2r hap2.ref.bed \\
         -o sampleA -d pooch_out --dry-run
@@ -156,11 +163,19 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         --chain_hap1)
-            CHAIN_HAP1="chain_hap1=$(realpath "$2")"
+            if [[ -z "${2:-}" || "$2" == -* || ! -f "$2" ]]; then
+                echo "Error: $1 requires an existing chain file." >&2
+                exit 1
+            fi
+            printf -v CHAIN_HAP1 '%q' "chain_hap1=$(realpath -- "$2")"
             shift 2
             ;;
         --chain_hap2)
-            CHAIN_HAP2="chain_hap2=$(realpath "$2")"
+            if [[ -z "${2:-}" || "$2" == -* || ! -f "$2" ]]; then
+                echo "Error: $1 requires an existing chain file." >&2
+                exit 1
+            fi
+            printf -v CHAIN_HAP2 '%q' "chain_hap2=$(realpath -- "$2")"
             shift 2
             ;;
         --hap1_fa)
@@ -220,8 +235,8 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -d|--outdir)
-            OUTDIR="output_dir=$(realpath "$2")"
             outdir_path=$(realpath "$2")
+            printf -v OUTDIR '%q' "output_dir=$outdir_path"
             shift 2
 	    ;;
         -h1|--hap1_name)
@@ -230,6 +245,18 @@ while [[ $# -gt 0 ]]; do
             ;;
         -h2|--hap2_name)
             HAP2_NAME="hap2_name=$2"
+            shift 2
+            ;;
+        -m1|--met_hap1|-m2|--met_hap2)
+            if [[ -z "${2:-}" || "$2" == -* || ! -f "$2" ]]; then
+                echo "Error: $1 requires an existing methylation file." >&2
+                exit 1
+            fi
+            if [[ "$1" == "-m1" || "$1" == "--met_hap1" ]]; then
+                printf -v MET_HAP1 '%q' "met_hap1=$(realpath -- "$2")"
+            else
+                printf -v MET_HAP2 '%q' "met_hap2=$(realpath -- "$2")"
+            fi
             shift 2
             ;;
         -m1r|--met_hap1_on_ref)
@@ -349,8 +376,34 @@ if [[ "$ALIGNER" != "aligner=Winnowmap2" && "$ALIGNER" != "aligner=Minimap2" ]];
     exit 1
 fi
 
-if [[ -z "$BAM" && -z "$FASTQ" && -z "$METBED" && ( -z "$MET_HAP1_ON_REF" || -z "$MET_HAP2_ON_REF" ) ]]; then
-    echo "Error: --bam, --fastq, --metbed, or both --met_hap1_on_ref and --met_hap2_on_ref are required"
+if [[ -n "$MET_HAP1" || -n "$MET_HAP2" ]]; then
+    if [[ -z "$MET_HAP1" || -z "$MET_HAP2" ]]; then
+        echo "Error: -m1 and -m2 must be provided together." >&2
+        exit 1
+    fi
+    if [[ -n "$METBED" || -n "$MET_HAP1_ON_REF" || -n "$MET_HAP2_ON_REF" ]]; then
+        echo "Error: -m1 and -m2 cannot be combined with -met, -m1r, or -m2r." >&2
+        exit 1
+    fi
+    if [[ -n "$CHAIN_HAP1" || -n "$CHAIN_HAP2" ]]; then
+        if [[ -z "$CHAIN_HAP1" || -z "$CHAIN_HAP2" ]]; then
+            echo "Error: supply both --chain_hap1 and --chain_hap2 with -m1 and -m2." >&2
+            exit 1
+        fi
+    elif [[ -z "$REF" || ( $has_personalized -eq 0 && $has_split_fa -eq 0 ) ]]; then
+        echo "Error: -m1 and -m2 require both chain files or a reference FASTA and personalized genome FASTA input." >&2
+        exit 1
+    fi
+    for hap in hap1 hap2; do
+        if [[ -L "$outdir_path/methylation/${OUTPUT_PREFIX_VAL}_${hap}.meth.${REF_NAME_VAL}.bed" ]]; then
+            echo "Error: $outdir_path contains reference-input symlinks. Use a new --outdir for -m1 and -m2." >&2
+            exit 1
+        fi
+    done
+fi
+
+if [[ -z "$BAM" && -z "$FASTQ" && -z "$METBED" && -z "$MET_HAP1" && ( -z "$MET_HAP1_ON_REF" || -z "$MET_HAP2_ON_REF" ) ]]; then
+    echo "Error: supply --bam, --fastq, -met, -m1 with -m2, or -m1r with -m2r."
     exit 1
 fi
 
@@ -411,6 +464,8 @@ CMD="snakemake -s $script_dir/Snakefile-prediction \
     $PLATFORM \
     $BAM \
     $METBED \
+    $MET_HAP1 \
+    $MET_HAP2 \
     $MET_HAP1_ON_REF \
     $MET_HAP2_ON_REF \
     $ALIGNER \
@@ -420,9 +475,9 @@ CMD="snakemake -s $script_dir/Snakefile-prediction \
     $REF_NAME \
     $CHROMS \
     $OUTDIR \
-    --directory $outdir_path
+    --directory $(printf '%q' "$outdir_path")
     "
 
 echo -e "\n"
 
-eval $CMD
+eval "$CMD"

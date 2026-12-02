@@ -1,4 +1,5 @@
 #! /bin/bash
+set -o pipefail
 
 # Assign chromosomes to parental haplotypes using alignment paf file
 # Usage: ./06.ChromosomeAssign.sh <paf.file>
@@ -10,9 +11,10 @@ min_align_length=$4 # 10000
 chain_hap1=$5
 chain_hap2=$6
 
-cat $chain_hap1 $chain_hap2 | \
-grep "^chain" | \
-awk -v min_len=$min_align_length '$7-$6 > min_len { print $8,$3,$5,$7-$6 }' OFS='\t' | \
+mkdir -p "$mainDir/chain"
+
+gzip -cdf -- "$chain_hap1" "$chain_hap2" | \
+awk -v min_len=$min_align_length '$1 == "chain" && $7-$6 > min_len { print $8,$3,$5,$7-$6 }' OFS='\t' | \
     awk -F'\t' '{
         key = $1 FS $2 FS $3
         sum[key] += $4

@@ -1,68 +1,73 @@
-#! /bin/bash
+#!/bin/bash
+set -euo pipefail
 
-# Liftover methylation calls to another reference genome using modkit
-# Usage: ./03.liftover_to_otherRef.sh <bam.file> <output.dir> <sample.name> <core>
+# Lift BED or bigWig methylation calls from personalized to reference coordinates.
+personal_methylation=$1
+main_dir=$2
+sample=$3
+haplotype=$4
+chain=$5
+output_bed=${6:-"$main_dir/methylation/${sample}_${haplotype}.meth.CHM13.bed"}
 
-########################## INPUTS ##########################
-PERSONAL_BED="$1" #filt methylation bed file based on personalized diploid coordinates
-MAINDIR="$2" # main working direcotory
-SAMPLE="$3" # name of the sample
-HAPNUM="$4" # number of haplotype
-CHAIN_HAP="$5" # chain file for haplotype
-########################## DEFAULTS ##########################
-REF_NAME=CHM13
-###################################################################
-mkdir -p "$MAINDIR/methylation"
-mkdir -p "$MAINDIR/logs"
+mkdir -p "$(dirname "$output_bed")"
+work_dir=$(mktemp -d "$(dirname "$output_bed")/.${sample}_${haplotype}.liftover.XXXXXXXX")
+trap 'rm -rf -- "$work_dir"' EXIT
 
-tools=(CrossMap bedtools)
-for tool in "${tools[@]}"; do
+for tool in CrossMap bedtools; do
     if ! command -v "$tool" >/dev/null 2>&1; then
-        echo "Error: $tool is not installed or not in PATH."
+        echo "Error: $tool is not installed or not in PATH." >&2
         exit 1
     fi
 done
 
-# make new chain file for liftover CpG methylation calls to the reference genome
-for STRAND in "+" "-"
-do
-NEW_CHAIN="$MAINDIR/methylation/chm13v2_to_${SAMPLE}_${HAPNUM}.inverted.filtered.${STRAND}.chain"
-FIRST_LIFT_BED=$MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.${STRAND}.1.bed
-SECOND_LIFT_BED=$MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.${STRAND}.2.bed
-FINAL_LIFT_BED=$MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.bed
+scale=1
+case "${personal_methylation,,}" in
+    *.bw|*.bigwig)
+        if ! command -v bigWigToBedGraph >/dev/null 2>&1; then
+            echo "Error: bigWigToBedGraph is required for bigWig methylation input." >&2
+            exit 1
+        fi
+        bigWigToBedGraph "$personal_methylation" "$work_dir/input.bed"
+        personal_methylation="$work_dir/input.bed"
+        scale=$(awk '$4 > 1 { print 0.01; found=1; exit } END { if (!found) print 1 }' "$personal_methylation")
+        ;;
+esac
 
-if [[ ! -s "$NEW_CHAIN" ]]; then
-    echo "Filtering chain file for strand $STRAND"
-    if [[ "$STRAND" == "+" ]]; then
-        s="pos"
-    else
-        s="neg"
+# GNU gzip -cdf accepts both plain and gzip-compressed local files.
+gzip -cdf -- "$chain" > "$work_dir/input.chain"
+# Keep exact source sequence names when available; otherwise try the suffix after '#'.
+gzip -cdf -- "$personal_methylation" | awk -v OFS='\t' -v scale="$scale" '
+    FNR == NR { if ($1 == "chain") source[$3]=1; next }
+    !($1 in source) { sub(/^.*#/, "", $1) }
+    $1 in source {
+        $1=$1
+        if (scale != 1) $4=sprintf("%.10g", $4 * scale)
+        print
+    }
+' "$work_dir/input.chain" - > "$work_dir/source.bed"
+
+for strand in + -; do
+    awk -v strand="$strand" '
+        $1 == "chain" { keep=($10 == strand) }
+        keep
+    ' "$work_dir/input.chain" > "$work_dir/$strand.chain"
+    : > "$work_dir/$strand.bed"
+    if [[ ! -s "$work_dir/$strand.chain" ]]; then
+        continue
     fi
 
-    awk -v strand="$STRAND" '
-    $1=="chain" && $10==strand {print; keep=1; next}
-    $1!="chain" && keep {print; next}
-    {keep=0}
-    ' $CHAIN_HAP > \
-    "$NEW_CHAIN"
-else
-    echo "Filtered chain file for strand $STRAND already exists"
-fi
-
-# Liftover methylation calls to the reference genome using CrossMap
-CrossMap bed --chromid a $NEW_CHAIN $PERSONAL_BED $FIRST_LIFT_BED
-
-# Adjust the coordinates based on the strand information
-if [[ $STRAND == "-" ]]; then
-echo -n "Adjusting coordinates for strand $STRAND"
-awk '{print $1,$2-1,$3-1,$4,$5}' OFS='\t' $FIRST_LIFT_BED > $SECOND_LIFT_BED &&
-rm $FIRST_LIFT_BED
-else
-mv $FIRST_LIFT_BED $SECOND_LIFT_BED
-fi
+    CrossMap bed --chromid n "$work_dir/$strand.chain" "$work_dir/source.bed" "$work_dir/lifted.$strand.bed"
+    if [[ "$strand" == "-" ]]; then
+        # Apply the existing reverse-strand CpG adjustment and preserve the count/proportion fields.
+        awk -F '\t' -v OFS='\t' '$2 > 0 { $2--; $3--; print }' "$work_dir/lifted.$strand.bed" > "$work_dir/$strand.bed"
+    else
+        mv "$work_dir/lifted.$strand.bed" "$work_dir/$strand.bed"
+    fi
 done
 
-# merge the methylation results and remove potential duplications
-cat $MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.+.2.bed $MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.-.2.bed | bedtools sort -i > $FINAL_LIFT_BED &&
-sed -i '/^chr/!s/^/chr/' $FINAL_LIFT_BED &&
-rm $MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.+.2.bed $MAINDIR/methylation/${SAMPLE}_${HAPNUM}.meth.CHM13.-.2.bed
+cat "$work_dir/+.bed" "$work_dir/-.bed" | sed '/^chr/!s/^/chr/' | bedtools sort -i - > "$work_dir/final.bed"
+if [[ ! -s "$work_dir/final.bed" ]]; then
+    echo "Error: no methylation loci from $personal_methylation mapped through $chain." >&2
+    exit 1
+fi
+mv -f -- "$work_dir/final.bed" "$output_bed"
