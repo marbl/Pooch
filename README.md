@@ -151,7 +151,7 @@ At least one data input is required:
 
 1. `--fastq`: FASTQ file(s) with methylation tags (`MM`/`Mm` or `ML`/`Ml`). If FASTQ is provided, all steps run starting from alignment.
 2. `--bam`: BAM file with methylation tags. If BAM is provided, `pooch-prediction` starts from methylation calling.
-3. `--metbed`: BED file of methylation calls in personalized-genome coordinates. The BED file should have the following columns: chromosome, start, end, total depth, methylated read count.
+3. `-met` (`--metbed`): BED file of methylation calls in personalized-genome coordinates. The BED file should have the following columns: chromosome, start, end, total depth, methylated read count.
 	```bash
 	chr22_1 10637   10638   16      16
 	chr22_1 10655   10656   16      14
