@@ -26,6 +26,7 @@ HAP2=""
 CHROMS="chrom=chr1,chr2,chr3,chr4,chr5,chr6,chr7,chr8,chr9,chr10,chr11,chr12,chr13,chr14,chr15,chr16,chr17,chr18,chr19,chr20,chr21,chr22,chrX"
 ## input reads
 FASTQ=""
+FASTQ_INPUT_RAW=""
 ALIGNER="aligner=Winnowmap2"
 ## input BAM
 BAM=""
@@ -39,6 +40,8 @@ CHAIN_HAP2=""
 ## inpuyt methylation calling bed lifted over to reference
 MET_HAP1_REF=""
 MET_HAP2_REF=""
+MET_HAP1_ON_REF_FILE=""
+MET_HAP2_ON_REF_FILE=""
 ## models and input for predictions
 MODELDIR="model_dir=$(dirname $(realpath $0))/model"
 FOFN=""
@@ -141,6 +144,147 @@ EOF
 # Parse arguments
 script_dir=$(dirname "$(readlink -f "$0")")
 
+abs_path() {
+    realpath -- "$1"
+}
+
+abs_csv_paths() {
+    local input="$1"
+    local old_ifs="$IFS"
+    local path
+    local paths=()
+
+    IFS=','
+    read -r -a paths <<< "$input"
+    IFS="$old_ifs"
+
+    for i in "${!paths[@]}"; do
+        path="${paths[$i]}"
+        if [[ -z "$path" ]]; then
+            echo "Error: --fastq contains an empty path." >&2
+            exit 1
+        fi
+        paths[$i]="$(abs_path "$path")"
+    done
+
+    local joined
+    IFS=','
+    joined="${paths[*]}"
+    IFS="$old_ifs"
+    printf '%s\n' "$joined"
+}
+
+tool_version() {
+    local tool="$1"
+    shift
+
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'not found'
+        return
+    fi
+
+    "$tool" "$@" 2>&1 | head -n 1 | sed 's/"/\\"/g'
+}
+
+conda_package_version() {
+    local package="$1"
+
+    if ! command -v conda >/dev/null 2>&1; then
+        return 1
+    fi
+
+    conda list "^${package}$" 2>/dev/null \
+        | awk -v package="$package" '$1 == package { print $2; found = 1; exit } END { exit !found }'
+}
+
+ucsc_tool_version() {
+    local tool="$1"
+    local package="$2"
+    local version
+
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        printf 'not found'
+        return
+    fi
+
+    version=$("$tool" 2>&1 | sed -nE 's/^.* v\.? ([0-9][^[:space:]]*).*$/\1/p; q')
+    if [[ -z "$version" && -n "$package" ]]; then
+        version=$(conda_package_version "$package" || true)
+    fi
+
+    printf '%s' "${version:-unknown}"
+}
+
+nextflow_version() {
+    local version
+
+    if ! command -v nextflow >/dev/null 2>&1; then
+        printf 'not found'
+        return
+    fi
+
+    version=$(nextflow -version 2>&1 \
+        | sed -n '/[Vv]ersion/ { s/^[[:space:]]*//; s/"/\\"/g; p; q; }')
+    printf '%s' "${version:-unknown}"
+}
+
+yaml_entry() {
+    local value
+    value=$(printf '%s' "$2" | sed "s/'/''/g")
+    printf "  %s: '%s'\n" "$1" "$value"
+}
+
+write_run_metadata() {
+    local metadata="$outdir_path/pooch_run.yml"
+    mkdir -p "$outdir_path"
+
+    {
+        printf 'pooch:\n'
+        yaml_entry version "${VERSION:-dev}"
+        yaml_entry workflow_dir "$script_dir"
+        printf 'inputs:\n'
+        yaml_entry reference_genome "${REF#reference_genome=}"
+        yaml_entry personalized_genome "${PERSONALIZED_GENOME#personalized_genome=}"
+        yaml_entry hap1_fa "${HAP1_FA#hap1_fa=}"
+        yaml_entry hap2_fa "${HAP2_FA#hap2_fa=}"
+        yaml_entry fastq_input "$FASTQ_INPUT_RAW"
+        yaml_entry bam_input "${BAM#bam_input=}"
+        yaml_entry metbed_input "${METBED#metbed_input=}"
+        yaml_entry met_hap1 "${MET_HAP1#met_hap1=}"
+        yaml_entry met_hap2 "${MET_HAP2#met_hap2=}"
+        yaml_entry met_hap1_on_reference "$MET_HAP1_ON_REF_FILE"
+        yaml_entry met_hap2_on_reference "$MET_HAP2_ON_REF_FILE"
+        yaml_entry chain_hap1 "${CHAIN_HAP1#chain_hap1=}"
+        yaml_entry chain_hap2 "${CHAIN_HAP2#chain_hap2=}"
+        yaml_entry fofn "${FOFN#fofn=}"
+        yaml_entry sex_map "${SEX_MAP#sex_map=}"
+        printf 'options:\n'
+        yaml_entry ref_name "$REF_NAME_VAL"
+        yaml_entry chroms "${CHROMS#chrom=}"
+        yaml_entry aligner "${ALIGNER#aligner=}"
+        yaml_entry platform "${PLATFORM#platform_input=}"
+        yaml_entry model_dir "${MODELDIR#model_dir=}"
+        yaml_entry output_prefix "$OUTPUT_PREFIX_VAL"
+        yaml_entry output_dir "$outdir_path"
+        printf '  threads: %s\n' "$THREADS_NUM"
+        printf 'tools:\n'
+        yaml_entry snakemake "$(tool_version snakemake --version)"
+        yaml_entry python "$(tool_version python --version)"
+        yaml_entry samtools "$(tool_version samtools --version)"
+        yaml_entry minimap2 "$(tool_version minimap2 --version)"
+        yaml_entry winnowmap "$(tool_version winnowmap --version)"
+        yaml_entry meryl "$(tool_version meryl --version)"
+        yaml_entry modkit "$(tool_version modkit --version)"
+        yaml_entry CrossMap "$(tool_version CrossMap --version)"
+        yaml_entry bedtools "$(tool_version bedtools --version)"
+        yaml_entry bigWigToBedGraph "$(ucsc_tool_version bigWigToBedGraph ucsc-bigwigtobedgraph)"
+        yaml_entry nextflow "$(nextflow_version)"
+        yaml_entry blat "$(ucsc_tool_version blat blat)"
+        yaml_entry chaintools_bio "$(tool_version chaintools_bio --version)"
+        yaml_entry rb "$(tool_version rb --version)"
+    } > "$metadata"
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
         -h|--help|--helpme)
@@ -155,11 +299,11 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
 	    -fo|--fofn|--fofo)
-            FOFN="fofn=$(realpath "$2")"
+            FOFN="fofn=$(abs_path "$2")"
             shift 2
 	    ;;
 	-s|--sex_map)
-            SEX_MAP="sex_map=$(realpath "$2")"
+            SEX_MAP="sex_map=$(abs_path "$2")"
             shift 2
             ;;
         --chain_hap1)
@@ -191,8 +335,8 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -f|--fastq)
-            FASTQ="fastq_input=$2"
-            fastq_input=$2
+            FASTQ_INPUT_RAW=$(abs_csv_paths "$2")
+            printf -v FASTQ '%q' "fastq_input=$FASTQ_INPUT_RAW"
             shift 2
             ;;
         -met|--metbed)
@@ -260,13 +404,13 @@ while [[ $# -gt 0 ]]; do
             shift 2
             ;;
         -m1r|--met_hap1_on_ref)
-	    MET_HAP1_ON_REF="met_hap1_on_reference=$(realpath $2)"
-        MET_HAP1_ON_REF_FILE=$(realpath "$2")
+            MET_HAP1_ON_REF_FILE=$(abs_path "$2")
+            printf -v MET_HAP1_ON_REF '%q' "met_hap1_on_reference=$MET_HAP1_ON_REF_FILE"
             shift 2
             ;;
         -m2r|--met_hap2_on_ref)
-	    MET_HAP2_ON_REF="met_hap2_on_reference=$(realpath $2)"
-        MET_HAP2_ON_REF_FILE=$(realpath "$2")
+            MET_HAP2_ON_REF_FILE=$(abs_path "$2")
+            printf -v MET_HAP2_ON_REF '%q' "met_hap2_on_reference=$MET_HAP2_ON_REF_FILE"
             shift 2
             ;;
         --aligner)
@@ -420,11 +564,13 @@ fi
 # If both MET_HAP1_ON_REF and MET_HAP2_ON_REF are provided, create chromosome assignment file using their content
 if [[ (-n "$MET_HAP1_ON_REF" && -n "$MET_HAP2_ON_REF") ]]; then
     mkdir -p "$outdir_path/chain"
-    cat $MET_HAP1_ON_REF_FILE | cut -f 1 | uniq -c | awk '$1 > 10000 {print $2,"hap1"_$2,".",$1}' OFS='\t' > $outdir_path/chain/${REF_NAME_VAL}_to_${OUTPUT_PREFIX_VAL}.chromAssign.filtered.txt
-    cat $MET_HAP2_ON_REF_FILE | cut -f 1 | uniq -c | awk '$1 > 10000 {print $2,"hap2"_$2,".",$1}' OFS='\t' >> $outdir_path/chain/${REF_NAME_VAL}_to_${OUTPUT_PREFIX_VAL}.chromAssign.filtered.txt
+    awk -v hap=hap1 '$1 != "" { count[$1]++ } END { for (chrom in count) if (count[chrom] > 10000) print chrom, hap "_" chrom, ".", count[chrom] }' OFS='\t' \
+        "$MET_HAP1_ON_REF_FILE" > "$outdir_path/chain/${REF_NAME_VAL}_to_${OUTPUT_PREFIX_VAL}.chromAssign.filtered.txt"
+    awk -v hap=hap2 '$1 != "" { count[$1]++ } END { for (chrom in count) if (count[chrom] > 10000) print chrom, hap "_" chrom, ".", count[chrom] }' OFS='\t' \
+        "$MET_HAP2_ON_REF_FILE" >> "$outdir_path/chain/${REF_NAME_VAL}_to_${OUTPUT_PREFIX_VAL}.chromAssign.filtered.txt"
     mkdir -p "$outdir_path/methylation"
-    ln -s "$MET_HAP1_ON_REF_FILE" "$outdir_path/methylation/${OUTPUT_PREFIX_VAL}_hap1.meth.${REF_NAME_VAL}.bed"
-    ln -s "$MET_HAP2_ON_REF_FILE" "$outdir_path/methylation/${OUTPUT_PREFIX_VAL}_hap2.meth.${REF_NAME_VAL}.bed"
+    ln -sfn "$MET_HAP1_ON_REF_FILE" "$outdir_path/methylation/${OUTPUT_PREFIX_VAL}_hap1.meth.${REF_NAME_VAL}.bed"
+    ln -sfn "$MET_HAP2_ON_REF_FILE" "$outdir_path/methylation/${OUTPUT_PREFIX_VAL}_hap2.meth.${REF_NAME_VAL}.bed"
 fi
 
 
@@ -480,4 +626,5 @@ CMD="snakemake -s $script_dir/Snakefile-prediction \
 
 echo -e "\n"
 
+write_run_metadata
 eval "$CMD"
