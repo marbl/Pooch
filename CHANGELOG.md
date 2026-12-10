@@ -4,6 +4,35 @@ All notable changes to POOCH will be documented in this file.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-10
+
+### Added
+- Record prediction run metadata, including input paths, workflow options, Pooch version, and tool versions.
+
+### Fixed
+- Normalize prediction wrapper input paths before changing Snakemake's working directory.
+- Preserve comma-separated FASTQ lists in the prediction workflow.
+- Pass custom FOFN and sex map inputs through the prediction DAG.
+- Run workflow helper scripts with Bash.
+- Quote prediction helper arguments passed from Snakemake.
+- Remove `eval` from liftover and parent-of-origin prediction helper scripts.
+- Fix parent-of-origin prediction argument handling.
+- Clarify `-met` and `--metbed` usage in the README.
+
+### Documentation
+- Document BigWig and container usage.
+
+
+## [0.1.4] - 2026-09-27
+
+### Added
+- Add Docker image build support.
+- Add BigWig methylation support.
+
+### Fixed
+- Update chrX slope-adjusted model handling.
+- Update README release download instructions.
+
 ## [0.1.3] - 2026-09-27
 
 ### Fixed
