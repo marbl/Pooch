@@ -57,6 +57,7 @@ for strand in + -; do
     fi
 
     CrossMap bed --chromid n "$work_dir/$strand.chain" "$work_dir/source.bed" "$work_dir/lifted.$strand.bed"
+
     if [[ "$strand" == "-" ]]; then
         # Apply the existing reverse-strand CpG adjustment and preserve the count/proportion fields.
         awk -F '\t' -v OFS='\t' '$2 > 0 { $2--; $3--; print }' "$work_dir/lifted.$strand.bed" > "$work_dir/$strand.bed"
