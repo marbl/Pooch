@@ -27,3 +27,7 @@ pooch.def
 
 # Local OS/editor noise
 .DS_Store
+
+release.sh
+release-please-config.json
+.gitignore
