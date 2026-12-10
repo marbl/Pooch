@@ -24,6 +24,53 @@ The input contigs do not need to be telomere-to-telomere assemblies and may cons
 
 ## Installation
 
+### Run with Apptainer/Singularity
+
+Pooch can be run from an Apptainer/Singularity image. Download `pooch.sif` from the GitHub release assets, or build it locally with Apptainer from `pooch.def`. Bind the directory that contains your inputs and where outputs should be written, set it as the working directory inside the container, and call the bundled workflow wrapper:
+
+```bash
+apptainer exec \
+	--bind "$PWD:/work" \
+	--pwd /work \
+	pooch.sif \
+	/opt/Pooch/pooch-workflow/pooch-prediction --help
+```
+
+`singularity exec` can be used with the same arguments:
+
+```bash
+singularity exec \
+	--bind "$PWD:/work" \
+	--pwd /work \
+	pooch.sif \
+	/opt/Pooch/pooch-workflow/pooch-prediction --help
+```
+
+When input files live outside the current directory, bind those directories too and pass the paths as they appear inside the container. For example, this run binds the current directory as `/work` and a directory of precomputed chains as `/chains`:
+
+```bash
+sample=HG00741
+chain_dir=/path/to/chains
+
+apptainer exec \
+	--bind "$PWD:/work" \
+	--bind "$chain_dir:/chains" \
+	--pwd /work \
+	pooch.sif \
+	/opt/Pooch/pooch-workflow/pooch-prediction \
+		--bam "/work/${sample}.bam" \
+		--chain_hap1 "/chains/${sample}.hap1_to_chm13.chain" \
+		--chain_hap2 "/chains/${sample}.hap2_to_chm13.chain" \
+		--platform ONT \
+		--personalized_genome "/work/${sample}.assembly.refOriented.fasta.gz" \
+		--hap1_name mat \
+		--hap2_name pat \
+		-o "$sample" \
+		-d "$sample"
+```
+
+### Local installation
+
 ```bash
 # Download the latest version of Pooch from Release tab
 wget https://github.com/marbl/Pooch/archive/refs/tags/v${version}.tar.gz
@@ -41,6 +88,12 @@ cd pofo_tools/
 
 # install the python package
 pip install .
+
+# move into the workflow directory
+cd ../pooch-workflow
+
+# check the prediction wrapper
+./pooch-prediction --help
 ```
 
 ## Prediction
@@ -49,7 +102,7 @@ pip install .
 
 - Aligns ONT or HiFi reads to a personalized diploid genome
 - Calls methylation from primary alignments
-- Lifts methylation calls back to CHM13 reference coordinates
+- Lifts methylation calls back to the model reference coordinates, CHM13 by default
 - Builds chain-based chromosome assignments
 - Predicts parent-of-origin labels per chromosome
 
@@ -92,7 +145,7 @@ When providing a genome FASTA, choose one of these modes:
 
 	`--hap1_name` should be `haplotype1` and `--hap2_name` should be `haplotype2`.
 
-2. Split FASTA mode: `--hap1_fa` and `--hap2_fa`
+2. Split FASTA mode: `--hap1_fa` and `--hap2_fa`, plus haplotype names provided with `--hap1_name` and `--hap2_name`.
 
 At least one data input is required:
 
@@ -110,7 +163,9 @@ Use `--chain_hap1` and `--chain_hap2` to supply precomputed chains that map each
 
 ## Quick Start
 
-### 1) Personalized genome (diploid) + FASTQ
+The examples below assume that you are running commands from `pooch-workflow/`, either in a local installation or inside the container at `/opt/Pooch/pooch-workflow/`.
+
+### 1) Personalized diploid genome + FASTQ
 
 ```bash
 ./pooch-prediction \
@@ -123,7 +178,7 @@ Use `--chain_hap1` and `--chain_hap2` to supply precomputed chains that map each
 ```
 
 - `--reference`: reference genome used by the pre-trained model
-- `--hap1_name` / `--hap2_name`: haplotype labels as they appear in `personalized.fa`
+- `--hap1_name` / `--hap2_name`: haplotype labels as they appear in the personalized FASTA
 - `--platform`: `ONT` or `HiFi`
 
 ### 2) Split haplotype FASTA files + BAM
@@ -133,10 +188,22 @@ Use `--chain_hap1` and `--chain_hap2` to supply precomputed chains that map each
 	--reference ref.fa \
 	--hap1_fa sample.hap1.fa \
 	--hap2_fa sample.hap2.fa \
-	--bam sample.pri.bam
+	--hap1_name haplotype1 \
+	--hap2_name haplotype2 \
+	--bam sample.pri.bam \
+	--platform ONT
 ```
 
-### 3) Per-haplotype methylation BED or bigWig + precomputed chains
+### 3) Combined methylation BED + precomputed chains
+
+```bash
+./pooch-prediction \
+	-met sample.bed \
+	--chain_hap1 sample.hap1_to_chm13.chain \
+	--chain_hap2 sample.hap2_to_chm13.chain
+```
+
+### 4) Per-haplotype methylation BED or bigWig + precomputed chains
 
 ```bash
 ./pooch-prediction \
@@ -148,7 +215,17 @@ Use `--chain_hap1` and `--chain_hap2` to supply precomputed chains that map each
 
 You can also pass bigWig files (e.g. `sample.hap1.bw` and `sample.hap2.bw`) to `-m1` and `-m2`. BigWig input requires `bigWigToBedGraph` on `PATH`.
 
-### 4) Dry run before execution
+### 5) Per-haplotype reference-coordinate methylation BED files
+
+```bash
+./pooch-prediction \
+	-m1r sample.hap1.chm13.bed \
+	-m2r sample.hap2.chm13.bed \
+	-o sample \
+	-d pooch_out
+```
+
+### 6) Dry run before execution
 
 ```bash
 ./pooch-prediction \
@@ -161,7 +238,7 @@ You can also pass bigWig files (e.g. `sample.hap1.bw` and `sample.hap2.bw`) to `
 	--dry-run
 ```
 
-### 5) Mark outputs as up to date
+### 7) Mark outputs as up to date
 
 ```bash
 ./pooch-prediction \
@@ -174,7 +251,7 @@ You can also pass bigWig files (e.g. `sample.hap1.bw` and `sample.hap2.bw`) to `
 	--touch
 ```
 
-### 6) Submit each rule as a cluster job
+### 8) Submit each rule as a cluster job
 
 ```bash
 ./pooch-prediction \
@@ -196,7 +273,8 @@ You can also pass bigWig files (e.g. `sample.hap1.bw` and `sample.hap2.bw`) to `
 
 The workflow targets:
 
-- `OUTDIR/chain/SAMPLE.chromAssign.all.txt`
+- `OUTDIR/chain/REF_NAME_to_SAMPLE.chromAssign.all.txt`
+- `OUTDIR/chain/REF_NAME_to_SAMPLE.chromAssign.filtered.txt`
 - `OUTDIR/prediction/SAMPLE.predict.out`
 
 Example rows from `SAMPLE.predict.out`:
@@ -210,7 +288,7 @@ Example rows from `SAMPLE.predict.out`:
 
 The probability columns are calculated for the maternal-paternal comparison, where `LeftOpHapLabel` represents the left side of the comparison and `RightOpHapLabel` represents the right side. The `PredictProb_Maternal-Paternal` column gives the probability that `LeftOpHapLabel` is maternal and `RightOpHapLabel` is paternal, while `PredictProb_Paternal-Maternal` gives the probability that `LeftOpHapLabel` is paternal and `RightOpHapLabel` is maternal. For example, for chromosome 1, Hap1 is predicted to be paternal and Hap2 is predicted to be maternal.
 
-Example rows from `SAMPLE.chromAssign.all.txt`:
+Example rows from `REF_NAME_to_SAMPLE.chromAssign.all.txt`:
 
 | Chrom | Contig | Strand | AlignBlock |
 | --- | --- | --- | ---: |
@@ -240,7 +318,7 @@ total                          46
 
 Required inputs are an FOFN and a sex map:
 
-- `--fofn`: tab-delimited file listing training methylation BED files for both haplotypes, using absolute paths. The BED files should use the same reference genome coordinates to ensure that the differential methylation profiles are coordinate-matched.
+- `--fofn`: tab-delimited file listing training methylation BED files for both haplotypes. The BED file paths must be visible from the execution environment; in a container, use bound paths inside the container, such as `/work/...`. The BED files should use the same reference genome coordinates to ensure that the differential methylation profiles are coordinate-matched.
 
 ```bash
 sample1    Paternal    /directory/to/methylation/file/sample1.paternal.liftover_to_ref.bed
