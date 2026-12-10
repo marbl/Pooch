@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use POOCH in your research, please cite this software."
 title: "Parent-of-origin classification for diploid genomes using Pooch"
 type: software
-version: "0.1.4"
+version: "0.1.5"
 
 repository-code: "https://github.com/marbl/Pooch"
 

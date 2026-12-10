@@ -1,1 +1,29 @@
-make_env.sh
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+
+# Snakemake / Nextflow runtime state
+.snakemake/
+.nextflow/
+.nextflow.log*
+work/
+
+# Pooch default outputs when examples are run from the repo
+pooch_output/
+pooch-workflow/pooch_output/
+
+# Logs
+*.log
+build.log
+
+# Apptainer / Singularity images and packed envs
+*.sif
+*.simg
+pooch_environment.tar.gz
+pooch.def
+
+# Local OS/editor noise
+.DS_Store
