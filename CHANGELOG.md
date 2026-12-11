@@ -4,6 +4,11 @@ All notable changes to POOCH will be documented in this file.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-10
+
+### Fixed
+- detect chrY from full chromosome assignments
+
 ## [0.1.5] - 2026-12-10
 
 ### Added
