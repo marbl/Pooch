@@ -47,7 +47,7 @@ if [ "$sex" == "Female" ] && [ "$chr" == "chrX" ]; then
 	xist_bed=$this_script/../../resources/xist_promoter.bed
 	xist_proportion() (
 		set -o pipefail
-		bedtools intersect -a "$xist_bed" -b "$1" -wa -wb | awk '
+		gzip -cdf -- "$1" | bedtools intersect -a "$xist_bed" -b - -wa -wb | awk '
 			NF == 7 { proportion += $7; loci++ }
 			NF == 8 { coverage += $7; methylated += $8 }
 			END {
