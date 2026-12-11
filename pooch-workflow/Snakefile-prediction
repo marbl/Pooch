@@ -36,7 +36,7 @@ DEFAULT_HAP1_FA 		= 	f"{OUTDIR}/chain/{SAMPLE}.hap1.fa"
 DEFAULT_HAP2_FA			= 	f"{OUTDIR}/chain/{SAMPLE}.hap2.fa"
 DEFAULT_CHAIN_HAP1 		= 	f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.hap1.inverted.chain"
 DEFAULT_CHAIN_HAP2 		= 	f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.hap2.inverted.chain"
-DEFAULT_PERSONALIZEDGENOME_DIP 	= 	f"{OUTDIR}/alignment/{SAMPLE}.diploid.fa"
+DEFAULT_PERSONALIZEDGENOME_DIP 	= 	f"{OUTDIR}/alignments/{SAMPLE}.diploid.fa"
 DEFAULT_MET_ON_PERSONALIZEDGENOME = 	f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed.gz"
 DEFAULT_MET_HAP1_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed.gz"
 DEFAULT_MET_HAP2_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed.gz"
@@ -172,7 +172,7 @@ rule step01_generate_personalized_genome:
         """
         exec > >(tee -a {log}) 2>&1
         echo "Generating diploid personalized genome from {input.hap1} and {input.hap2}"
-        mkdir -p {OUTDIR}/alignment
+        mkdir -p {OUTDIR}/alignments
         cat {input.hap1} {input.hap2} > {output.diploid}
         """
 
