@@ -363,7 +363,8 @@ rule step06_chromAssign:
         hap1_chain=CHAIN_HAP1_PATH,
         hap2_chain=CHAIN_HAP2_PATH
     output:
-        chrom_assign=f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.chromAssign.filtered.txt"
+        chrom_assign=f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.chromAssign.filtered.txt",
+        chrom_assign_all=f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.chromAssign.all.txt"
     params:
         sample=SAMPLE,
         mainDir=OUTDIR,
@@ -390,11 +391,11 @@ rule step06_chromAssign:
 ########################################
 # Step 7: Classification of parental origin
 ########################################
-# Check if chrY is present in the chromAssign.filtered.txt file
+# Check if chrY is present in the chromAssign.all.txt file
 
 rule step07_check_XX_XY:
     input:
-        chrom_assign_file = f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.chromAssign.filtered.txt"
+        chrom_assign_file = f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.chromAssign.all.txt"
     output:
         chrom_list_out = f"{OUTDIR}/prediction/{SAMPLE}.chroms.txt",
         sex_out = DEFAULT_SEX,
@@ -424,18 +425,22 @@ rule step07_check_XX_XY:
 
         if os.path.exists(chrom_assign_file):
             with open(chrom_assign_file) as fh:
-                # more efficient than read() for large files:
-                # 4th column is greater than 10000000 and 1st column is chrY, then it's XY sample
-                has_chrY = any(line.split()[0] == "chrY" and int(line.split()[3]) > 5_000_000 for line in fh)
+                chrY_total = sum(
+                    int(fields[3])
+                    for fields in (line.split() for line in fh)
+                    if fields and fields[0] == "chrY"
+                )
+
+            has_chrY = chrY_total >= 10_000_000
 
             if has_chrY:
-                print("chrY found in chromAssign.filtered.txt, XY sample detected.")
+                print(f"chrY total in chromAssign.all.txt is {chrY_total}, XY sample detected.")
                 # save "$sample\tMale" to sex file
                 with open(f"{outdir}/prediction/{sample}.sex.txt", "w") as f:
                     f.write(f"{sample}\tMale\n")
 
             else:
-                print("chrY not found in chromAssign.filtered.txt, XX sample detected.")
+                print(f"chrY total in chromAssign.all.txt is {chrY_total}, XX sample detected.")
                 # save "$sample\tFemale" to sex file
                 with open(f"{outdir}/prediction/{sample}.sex.txt", "w") as f:
                     f.write(f"{sample}\tFemale\n")
