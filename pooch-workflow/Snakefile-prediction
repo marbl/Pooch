@@ -37,9 +37,9 @@ DEFAULT_HAP2_FA			= 	f"{OUTDIR}/chain/{SAMPLE}.hap2.fa"
 DEFAULT_CHAIN_HAP1 		= 	f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.hap1.inverted.chain"
 DEFAULT_CHAIN_HAP2 		= 	f"{OUTDIR}/chain/{REF_NAME}_to_{SAMPLE}.hap2.inverted.chain"
 DEFAULT_PERSONALIZEDGENOME_DIP 	= 	f"{OUTDIR}/alignment/{SAMPLE}.diploid.fa"
-DEFAULT_MET_ON_PERSONALIZEDGENOME = 	f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed"
-DEFAULT_MET_HAP1_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed"
-DEFAULT_MET_HAP2_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed"
+DEFAULT_MET_ON_PERSONALIZEDGENOME = 	f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed.gz"
+DEFAULT_MET_HAP1_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed.gz"
+DEFAULT_MET_HAP2_REFERENCE_BED 	= 	f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed.gz"
 DEFAULT_FOFN 			= 	f"{OUTDIR}/prediction/{SAMPLE}.fofn" 
 DEFAULT_SEX 			= 	f"{OUTDIR}/prediction/{SAMPLE}.sex.txt"
 
@@ -273,7 +273,7 @@ rule step04_call_methylation:
         bam=lambda wildcards: BAM if BAM else f"{OUTDIR}/alignments/{SAMPLE}.pri.bam",
         personalized=PERSONALIZEDGENOME_DIP_PATH
     output:
-        matbed=f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed"
+        matbed=f"{OUTDIR}/methylation/{SAMPLE}.pri.meth.filt.bed.gz"
     params:
         sample=SAMPLE,
         mainDir=OUTDIR,
@@ -306,7 +306,7 @@ rule step05_liftover_hap1:
         matbed=MET_HAP1 or MET_ON_PERSONALIZEDGENOME_PATH,
         chain=lambda wildcards: CHAIN_HAP1_PATH
     output:
-        ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed"
+        ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed.gz"
     params:
         sample=SAMPLE,
         mainDir=OUTDIR,
@@ -333,7 +333,7 @@ rule step05_liftover_hap2:
         matbed=MET_HAP2 or MET_ON_PERSONALIZEDGENOME_PATH,
         chain=lambda wildcards: CHAIN_HAP2_PATH
     output:
-        ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed"
+        ref_bed=f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed.gz"
     params:
         sample=SAMPLE,
         mainDir=OUTDIR,
@@ -455,8 +455,8 @@ rule step07_check_XX_XY:
             print(f"FOFN file already exists: {fofn}, skipping creation.")
         else:
             with open(fofn, "w") as f:
-                f.write(f"{sample}\tHap1\t{outdir}/methylation/{sample}_hap1.meth.{ref}.bed\n")
-                f.write(f"{sample}\tHap2\t{outdir}/methylation/{sample}_hap2.meth.{ref}.bed\n")
+                f.write(f"{sample}\tHap1\t{outdir}/methylation/{sample}_hap1.meth.{ref}.bed.gz\n")
+                f.write(f"{sample}\tHap2\t{outdir}/methylation/{sample}_hap2.meth.{ref}.bed.gz\n")
         
 
 print(f"Chromosomes to process for parent-of-origin prediction: {chroms}")
@@ -466,8 +466,8 @@ print(f"Chromosomes to process for parent-of-origin prediction: {chroms}")
 ########################################
 rule step08_parent_of_origin_prediction:
     input:
-        hap1_bed=lambda wildcards: MET_HAP1_REFERENCE_BED if MET_HAP1_REFERENCE_BED else f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed",
-        hap2_bed=lambda wildcards: MET_HAP2_REFERENCE_BED if MET_HAP2_REFERENCE_BED else f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed",
+        hap1_bed=lambda wildcards: MET_HAP1_REFERENCE_BED if MET_HAP1_REFERENCE_BED else f"{OUTDIR}/methylation/{SAMPLE}_hap1.meth.{REF_NAME}.bed.gz",
+        hap2_bed=lambda wildcards: MET_HAP2_REFERENCE_BED if MET_HAP2_REFERENCE_BED else f"{OUTDIR}/methylation/{SAMPLE}_hap2.meth.{REF_NAME}.bed.gz",
         sex = lambda wildcards: SEX_PATH,
         fofn = lambda wildcards: FOFN_PATH
     output:
