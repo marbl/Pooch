@@ -1,4 +1,6 @@
 #!/bin/bash
+set -euo pipefail
+
 if command -v module >/dev/null 2>&1; then
     for module_name in minimap2 nextflow blat java graphviz ucsc python/3.9; do
         if ! module load "$module_name"; then
@@ -14,7 +16,7 @@ export PATH="$SCRIPT_DIR/../envs/bin/:$PATH"
 # check if all command tools are available
 # rb : rustybam
 for tool in nextflow minimap2 blat python  rb chaintools_bio; do
-    if ! command -v $tool >/dev/null 2>&1; then
+    if ! command -v "$tool" >/dev/null 2>&1; then
         echo "Error: $tool is not installed or not in PATH."
         exit 1
     fi
@@ -74,17 +76,26 @@ echo "SAMPLE: $SAMPLE"
 echo "PREFIX: $PREFIX"
 
 # nextflow run nf-LO/main.nf --source $SOURCEFASTA --target $TARGETFASTA --outdir $OUTDIR -profile local --aligner minimap2 --max_cpus 2 --max_memory 64g -resume &&
-nextflow run evotools/nf-LO --source "$SOURCEFASTA" --target "$TARGETFASTA" --outdir "$OUTDIR" -profile local --aligner minimap2 --max_cpus 2 --max_memory 250g -resume &&
-if [ ! -f "$OUTDIR/chainnet/liftover.chain" ]; then
+nextflow run evotools/nf-LO --source "$SOURCEFASTA" --target "$TARGETFASTA" --outdir "$OUTDIR" -profile local --aligner minimap2 --max_cpus 2 --max_memory 250g -resume
+
+nextflow_log="$OUTDIR/.nextflow.log"
+if [ -f "$nextflow_log" ] && grep -q -- "Error is ignored" "$nextflow_log"; then
+    echo "Error: nf-LO ignored one or more failed tasks while building the chain for $SAMPLE."
+    echo "Hint: inspect $nextflow_log and $OUTDIR/work/*/.command.err for failed minimap2 tasks."
+    exit 1
+fi
+
+if [ ! -s "$OUTDIR/chainnet/liftover.chain" ]; then
     echo "Error: nf-LO finished but chain file is missing: $OUTDIR/chainnet/liftover.chain"
     echo "Hint: inspect Nextflow logs in $OUTDIR/.nextflow.log and $OUTDIR/work/*/.command.err"
     exit 1
 fi
-chaintools_bio split -c $OUTDIR/chainnet/liftover.chain -o $OUTDIR/$PREFIX-split.chain &&
-chaintools_bio to-paf -c $OUTDIR/$PREFIX-split.chain -t $SOURCEFASTA -q $TARGETFASTA -o $OUTDIR/$PREFIX-split.paf  &&
+
+chaintools_bio split -c "$OUTDIR/chainnet/liftover.chain" -o "$OUTDIR/$PREFIX-split.chain"
+chaintools_bio to-paf -c "$OUTDIR/$PREFIX-split.chain" -t "$SOURCEFASTA" -q "$TARGETFASTA" -o "$OUTDIR/$PREFIX-split.paf"
 #awk '{short1=$1; short2=$6; gsub("_1", "", short1); gsub("_1", "", short2); if(short1==short2) {print}}' $PREFIX-split.paf > $PREFIX-samechr-split.paf  &&
 #cat $PREFIX-samechr-split.paf | rb break-paf --max-size 10000 | rb trim-paf -r | rb invert | rb trim-paf -r | rb invert > $PREFIX.paf  &&
-cat $OUTDIR/$PREFIX-split.paf | rb break-paf --max-size 10000 | rb trim-paf -r | rb invert | rb trim-paf -r | rb invert > $OUTDIR/$PREFIX.paf  &&
-paf2chain -i $OUTDIR/$PREFIX.paf > $OUTDIR/$PREFIX.chain  &&
-chaintools_bio invert -c $OUTDIR/$PREFIX.chain -o $OUTDIR/$PREFIX.inverted.chain &&
-touch $OUTDIR/step02.chain.done
+rb break-paf --max-size 10000 < "$OUTDIR/$PREFIX-split.paf" | rb trim-paf -r | rb invert | rb trim-paf -r | rb invert > "$OUTDIR/$PREFIX.paf"
+paf2chain -i "$OUTDIR/$PREFIX.paf" > "$OUTDIR/$PREFIX.chain"
+chaintools_bio invert -c "$OUTDIR/$PREFIX.chain" -o "$OUTDIR/$PREFIX.inverted.chain"
+touch "$OUTDIR/step02.chain.done"
