@@ -1,4 +1,5 @@
 #! /bin/bash
+set -euo pipefail
 
 # Call methylation from PacBio HiFi reads using modkit
 # Usage: ./01.call_methylation.sh <bam.file> <output.dir> <sample.name> <core>
@@ -7,6 +8,7 @@ BAM="$1"
 mainDir="$2"
 sample="$3"
 CORE="$4"
+filtered_bed_gz="$mainDir/methylation/${sample}.pri.meth.filt.bed.gz"
 
 mkdir -p "$mainDir/methylation"
 mkdir -p "$mainDir/logs"
@@ -31,4 +33,4 @@ if [ ! -f "$mainDir/methylation/${sample}.pri.meth.combined.bed.gz" ]; then
     eval $cmd
 fi
 
-zcat  "$mainDir/methylation/${sample}.pri.meth.combined.bed.gz"  | grep -v "^#" | cut -f 1,2,3,6,7 > "$mainDir/methylation/${sample}.pri.meth.filt.bed"
+zcat  "$mainDir/methylation/${sample}.pri.meth.combined.bed.gz"  | grep -v "^#" | cut -f 1,2,3,6,7 | gzip -c > "$filtered_bed_gz"
