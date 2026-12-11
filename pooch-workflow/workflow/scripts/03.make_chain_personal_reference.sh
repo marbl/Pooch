@@ -25,8 +25,8 @@ echo "All required tools are available!"
 
 
 # check if all arguments are provided
-if [ "$#" -ne 5 ]; then
-    echo "Usage: $0 <source_fasta> <target_fasta> <output_dir> <ref_name> <sample_name>"
+if [ "$#" -lt 5 ] || [ "$#" -gt 6 ]; then
+    echo "Usage: $0 <source_fasta> <target_fasta> <output_dir> <ref_name> <sample_name> [minimap2_max_forks]"
     exit 1
 fi
 
@@ -75,7 +75,7 @@ echo "REFNAME: $REFNAME"
 echo "SAMPLE: $SAMPLE"
 echo "PREFIX: $PREFIX"
 
-nflo_minimap2_max_forks=${NFLO_MINIMAP2_MAX_FORKS:-1}
+nflo_minimap2_max_forks=${6:-${NFLO_MINIMAP2_MAX_FORKS:-1}}
 if ! [[ "$nflo_minimap2_max_forks" =~ ^[1-9][0-9]*$ ]]; then
     echo "Error: NFLO_MINIMAP2_MAX_FORKS must be a positive integer, got '$nflo_minimap2_max_forks'." >&2
     exit 1

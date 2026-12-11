@@ -37,6 +37,8 @@ MET_HAP2=""
 ## input chain files
 CHAIN_HAP1=""
 CHAIN_HAP2=""
+CHAIN_MINIMAP2_MAX_FORKS="chain_minimap2_max_forks=1"
+CHAIN_MINIMAP2_MAX_FORKS_VAL="1"
 ## inpuyt methylation calling bed lifted over to reference
 MET_HAP1_REF=""
 MET_HAP2_REF=""
@@ -110,6 +112,10 @@ Sequence or methylation inputs, provide at least one path:
 Optional precomputed files:
     --chain_hap1 FILE                  Precomputed haplotype 1 chain file
     --chain_hap2 FILE                  Precomputed haplotype 2 chain file
+
+Chain generation:
+    --chain_minimap2_max_forks INT     Maximum nf-LO minimap2 jobs to run at once
+                                        Default: 1
 
 Run options:
     -p, --platform VALUE               Sequencing platform, required with FASTQ or BAM, ONT or HiFi
@@ -266,6 +272,7 @@ write_run_metadata() {
         yaml_entry model_dir "${MODELDIR#model_dir=}"
         yaml_entry output_prefix "$OUTPUT_PREFIX_VAL"
         yaml_entry output_dir "$outdir_path"
+        printf '  chain_minimap2_max_forks: %s\n' "$CHAIN_MINIMAP2_MAX_FORKS_VAL"
         printf '  threads: %s\n' "$THREADS_NUM"
         printf 'tools:\n'
         yaml_entry snakemake "$(tool_version snakemake --version)"
@@ -415,6 +422,19 @@ while [[ $# -gt 0 ]]; do
             ;;
         --aligner)
             ALIGNER="aligner=$2"
+            shift 2
+            ;;
+        --chain_minimap2_max_forks)
+            if [[ -z "${2:-}" || "$2" == -* ]]; then
+                echo "Error: --chain_minimap2_max_forks requires a positive integer value"
+                exit 1
+            fi
+            if ! [[ "$2" =~ ^[1-9][0-9]*$ ]]; then
+                echo "Error: --chain_minimap2_max_forks must be a positive integer. Provided: $2"
+                exit 1
+            fi
+            CHAIN_MINIMAP2_MAX_FORKS="chain_minimap2_max_forks=$2"
+            CHAIN_MINIMAP2_MAX_FORKS_VAL="$2"
             shift 2
             ;;
         --touch)
@@ -605,6 +625,7 @@ CMD="snakemake -s $script_dir/Snakefile-prediction \
     $HAP2_FA \
     $CHAIN_HAP1 \
     $CHAIN_HAP2 \
+    $CHAIN_MINIMAP2_MAX_FORKS \
     $MODELDIR \
     $FASTQ \
     $PLATFORM \

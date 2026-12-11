@@ -25,6 +25,7 @@ MODELS 				= 	config.get("model_dir", "")
 FOFN 				= 	config.get("fofn","")
 SEX 				= 	config.get("sex_map","")
 CHROMS              =   config.get("chrom","")
+CHAIN_MINIMAP2_MAX_FORKS = config.get("chain_minimap2_max_forks", 1)
 
 import os
 FASTQ_FILES = FASTQ
@@ -244,7 +245,8 @@ rule step03_make_chain:
         hap2_fa_input=HAP2_FA_PATH,
         HAP1_NAME=HAP1_NAME,
         HAP2_NAME=HAP2_NAME,
-        personalized=PERSONALIZEDGENOME_DIP_PATH
+        personalized=PERSONALIZEDGENOME_DIP_PATH,
+        chain_minimap2_max_forks=CHAIN_MINIMAP2_MAX_FORKS
     resources:
         mem_mb = lambda wildcards, attempt: attempt * 100000
     threads: THREADS
@@ -261,8 +263,8 @@ rule step03_make_chain:
             hap1_fa="{params.mainDir}/{params.sample}.hap1.fa"
             hap2_fa="{params.mainDir}/{params.sample}.hap2.fa"
         fi
-        bash {SCRIPTS_DIR:q}/03.make_chain_personal_reference.sh {params.reference:q} "$hap1_fa" {params.mainDir:q} {params.REF_NAME:q} {params.sample:q}.hap1
-        bash {SCRIPTS_DIR:q}/03.make_chain_personal_reference.sh {params.reference:q} "$hap2_fa" {params.mainDir:q} {params.REF_NAME:q} {params.sample:q}.hap2
+        bash {SCRIPTS_DIR:q}/03.make_chain_personal_reference.sh {params.reference:q} "$hap1_fa" {params.mainDir:q} {params.REF_NAME:q} {params.sample:q}.hap1 {params.chain_minimap2_max_forks:q}
+        bash {SCRIPTS_DIR:q}/03.make_chain_personal_reference.sh {params.reference:q} "$hap2_fa" {params.mainDir:q} {params.REF_NAME:q} {params.sample:q}.hap2 {params.chain_minimap2_max_forks:q}
         """
 
 ########################################
