@@ -7,7 +7,7 @@ main_dir=$2
 sample=$3
 haplotype=$4
 chain=$5
-output_bed=${6:-"$main_dir/methylation/${sample}_${haplotype}.meth.CHM13.bed"}
+output_bed=${6:-"$main_dir/methylation/${sample}_${haplotype}.meth.CHM13.bed.gz"}
 
 mkdir -p "$(dirname "$output_bed")"
 work_dir=$(mktemp -d "$(dirname "$output_bed")/.${sample}_${haplotype}.liftover.XXXXXXXX")
@@ -71,4 +71,11 @@ if [[ ! -s "$work_dir/final.bed" ]]; then
     echo "Error: no methylation loci from $personal_methylation mapped through $chain." >&2
     exit 1
 fi
-mv -f -- "$work_dir/final.bed" "$output_bed"
+case "${output_bed,,}" in
+    *.gz)
+        gzip -c "$work_dir/final.bed" > "$output_bed"
+        ;;
+    *)
+        mv -f -- "$work_dir/final.bed" "$output_bed"
+        ;;
+esac
