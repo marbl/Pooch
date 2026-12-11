@@ -1,0 +1,34 @@
+Bootstrap: localimage
+From: ubuntu-22.04.sif
+
+%files
+    pooch_environment.tar.gz /opt/pooch_environment.tar.gz
+    . /opt/Pooch
+
+%post
+    set -eux
+
+    apt-get update
+    apt-get install -y \
+        tar \
+        bash \
+        ca-certificates
+
+    mkdir -p /opt/pooch
+
+    tar -xzf /opt/pooch_environment.tar.gz \
+        -C /opt/pooch
+
+    export PATH=/opt/pooch/bin:$PATH
+
+    conda-unpack
+
+    rm -f /opt/pooch_environment.tar.gz
+
+%environment
+    export PATH=/opt/pooch/bin:/usr/local/bin:$PATH
+    export PYTHONUNBUFFERED=1
+    export LANG=C.UTF-8
+
+%runscript
+    exec "$@"

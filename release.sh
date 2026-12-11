@@ -19,7 +19,7 @@ if ! echo "$VERSION" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
 fi
 
 # Required files
-for FILE in version.txt CHANGELOG.md CITATION.cff; do
+for FILE in version.txt CHANGELOG.md CITATION.cff make_container.sh pooch.def; do
     if [ ! -f "$FILE" ]; then
         echo "Error: required file not found: $FILE"
         exit 1
@@ -198,6 +198,8 @@ git add version.txt CHANGELOG.md CITATION.cff
 
 git commit -m "chore: prepare release $TAG"
 
+./make_container.sh "$VERSION"
+
 git tag -a "$TAG" -m "POOCH $TAG"
 
 echo
@@ -213,3 +215,6 @@ echo
 echo "Then push:"
 echo "  git push origin main"
 echo "  git push origin $TAG"
+echo
+echo "After the GitHub Release is created, upload the SIF:"
+echo "  gh release upload $TAG pooch.${VERSION}.sif --clobber"

@@ -20,10 +20,9 @@ pooch-workflow/pooch_output/
 build.log
 
 # Apptainer / Singularity images and packed envs
-*.sif
+ubuntu-22.04.sif
 *.simg
 pooch_environment.tar.gz
-pooch.def
 
 # Local OS/editor noise
 .DS_Store
