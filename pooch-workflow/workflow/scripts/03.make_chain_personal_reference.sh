@@ -75,8 +75,29 @@ echo "REFNAME: $REFNAME"
 echo "SAMPLE: $SAMPLE"
 echo "PREFIX: $PREFIX"
 
+nflo_minimap2_max_forks=${NFLO_MINIMAP2_MAX_FORKS:-1}
+if ! [[ "$nflo_minimap2_max_forks" =~ ^[1-9][0-9]*$ ]]; then
+    echo "Error: NFLO_MINIMAP2_MAX_FORKS must be a positive integer, got '$nflo_minimap2_max_forks'." >&2
+    exit 1
+fi
+
+nflo_config="$OUTDIR/pooch.nf-lo.config"
+cat > "$nflo_config" <<EOF
+process {
+  errorStrategy = { task.attempt <= 2 ? 'retry' : 'terminate' }
+  maxRetries = 2
+
+  withLabel: minimap2 {
+    maxForks = $nflo_minimap2_max_forks
+  }
+}
+EOF
+
+echo "NFLO_MINIMAP2_MAX_FORKS: $nflo_minimap2_max_forks"
+echo "nf-LO config: $nflo_config"
+
 # nextflow run nf-LO/main.nf --source $SOURCEFASTA --target $TARGETFASTA --outdir $OUTDIR -profile local --aligner minimap2 --max_cpus 2 --max_memory 64g -resume &&
-nextflow run evotools/nf-LO --source "$SOURCEFASTA" --target "$TARGETFASTA" --outdir "$OUTDIR" -profile local --aligner minimap2 --max_cpus 2 --max_memory 250g -resume
+nextflow run evotools/nf-LO -c "$nflo_config" --source "$SOURCEFASTA" --target "$TARGETFASTA" --outdir "$OUTDIR" -profile local --aligner minimap2 --max_cpus 2 --max_memory 250g -resume
 
 nextflow_log="$OUTDIR/.nextflow.log"
 if [ -f "$nextflow_log" ] && grep -q -- "Error is ignored" "$nextflow_log"; then
