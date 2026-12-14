@@ -3,28 +3,6 @@ set -euo pipefail
 # Align PacBio HiFi reads to the reference genome using Winnowmap2
 # Usage: ./00.align_winnowmap.sh <reference.fasta> <output.dir> <sample.name> <reads.fastq> <platform>
 
-if command -v module >/dev/null 2>&1; then
-    for module_name in winnowmap samtools meryl; do
-        if ! module load "$module_name"; then
-            printf 'Skipping unavailable module: %s\n' "$module_name" >&2
-        fi
-    done
-fi
-
-# check if the tools are available
-if ! command -v winnowmap >/dev/null 2>&1; then
-    echo "Error: winnowmap is not installed or not in PATH."
-    exit 1
-fi
-if ! command -v samtools >/dev/null 2>&1; then
-    echo "Error: samtools is not installed or not in PATH."
-    exit 1
-fi
-if ! command -v meryl >/dev/null 2>&1; then
-    echo "Error: meryl is not installed or not in PATH."
-    exit 1
-fi
-
 ############################################# ARGUMENTS #############################################
 ref="$1"
 mainDir="$2"
