@@ -20,7 +20,7 @@ pooch-workflow/pooch_output/
 build.log
 
 # Apptainer / Singularity images and packed envs
-ubuntu-22.04.sif
+*.sif
 *.simg
 pooch_environment.tar.gz
 
