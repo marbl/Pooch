@@ -202,6 +202,10 @@ git commit -m "chore: prepare release $TAG"
 
 git tag -a "$TAG" -m "POOCH $TAG"
 
+aws s3 cp pooch_v${VERSION}sif s3://human-pangenomics/publications/Pooch_2026/container/
+
+
+
 echo
 echo "Release prepared successfully."
 echo

@@ -1,9 +1,8 @@
 # Python
-__pycache__/
-*.py[cod]
-*.egg-info/
-build/
-dist/
+# __pycache__/
+# *.egg-info/
+# build/
+# dist/
 
 # Snakemake / Nextflow runtime state
 .snakemake/
@@ -27,6 +26,11 @@ pooch_environment.tar.gz
 # Local OS/editor noise
 .DS_Store
 
+make_container.sh
+make_env.sh  
 release.sh
 release-please-config.json
 .gitignore
+version.txt
+environment.full.yml
+Dockerfile

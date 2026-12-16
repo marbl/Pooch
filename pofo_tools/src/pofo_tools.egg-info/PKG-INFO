@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: pofo_tools
+Version: 0.1.0a0
+Summary: Parent of Origin (PofO) Tools
+Author-email: Brandon Pickett <pickettbd@nih.gov>
+Requires-Python: >=3.7
+Requires-Dist: numpy
+Requires-Dist: pandas
+Requires-Dist: scikit-learn
+Requires-Dist: matplotlib
+Requires-Dist: seaborn
+Requires-Dist: scipy

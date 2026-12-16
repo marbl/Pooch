@@ -10,7 +10,7 @@ ENV_NAME=${POOCH_ENV_NAME:-pooch}
 ENV_ARCHIVE=${POOCH_ENV_ARCHIVE:-pooch_environment.tar.gz}
 DEF_FILE=${POOCH_DEF:-pooch.def}
 BASE_IMAGE=${POOCH_BASE_IMAGE:-ubuntu-22.04.sif}
-OUTPUT_IMAGE=${POOCH_IMAGE:-pooch.${VERSION}.sif}
+OUTPUT_IMAGE=${POOCH_IMAGE:-pooch_v${VERSION}.sif}
 
 usage() {
     cat <<USAGE
