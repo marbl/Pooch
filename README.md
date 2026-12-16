@@ -24,9 +24,9 @@ The input contigs do not need to be telomere-to-telomere assemblies and may cons
 
 ## Installation
 
-### Run with Apptainer/Singularity !!! This is under development !!! 
+### Run with Apptainer/Singularity
 
-Pooch can be run from an Apptainer/Singularity image. Download `pooch.sif` from the GitHub release assets, or build it locally with Apptainer from `pooch.def`. Bind the directory that contains your inputs and where outputs should be written, set it as the working directory inside the container, and call the bundled workflow wrapper:
+Pooch can be run from an Apptainer/Singularity image. Download `pooch_v${VERSION}.sif` from [aws repository](https://s3-us-west-2.amazonaws.com/human-pangenomics/index.html?prefix=publications/Pooch_2026/container/). Bind the directory that contains your inputs and where outputs should be written, set it as the working directory inside the container, and call the bundled workflow wrapper:
 
 ```bash
 apptainer exec \
@@ -156,6 +156,8 @@ At least one data input is required:
 	chr22_1 10637   10638   16      16
 	chr22_1 10655   10656   16      14
 	```
+	If you use ONT or HiFi data from brain tissue, which is enriched in DNA modifications other than 5mC, such as 5hmC, please use only 5mC calls.
+
 4. `-m1` (`--met_hap1`) and `-m2` (`--met_hap2`): per-haplotype methylation BED or bigWig files in personalized-genome coordinates. Supply both files together. BED files use the five columns shown above.
 5. `-m1r` (`--met_hap1_on_ref`) and `-m2r` (`--met_hap2_on_ref`): per-haplotype methylation BED files already lifted over to reference coordinates, using the same five-column format. Supply both files together.
 
