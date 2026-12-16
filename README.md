@@ -69,7 +69,7 @@ apptainer exec \
 		-d "$sample"
 ```
 
-### Local installation !! Recommended !!
+### Local installation
 
 ```bash
 # Download the latest version of Pooch from Release tab
