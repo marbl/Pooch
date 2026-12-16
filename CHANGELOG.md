@@ -4,6 +4,21 @@ All notable changes to POOCH will be documented in this file.
 
 The project follows [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-16
+
+### Changed
+- Remove module loading.
+
+### Performance
+- Check modkit output and logs to confirm if it has been complete
+- number of forks during chain generation could be controled with --chain_minimap2_max_forks option, default is 1
+- Stream gzipped methylation BEDs into XIST intersect
+- Stream gzipped methylation BEDs into XIST intersect
+- Compress ONT methylation BED outputs
+- Compress HiFi filtered methylation BED output
+- Fail incomplete nf-LO chain generation
+- Compress ONT methylation BED outputs
+
 ## [0.1.6] - 2026-12-10
 
 ### Fixed
