@@ -24,7 +24,7 @@ The input contigs do not need to be telomere-to-telomere assemblies and may cons
 
 ## Installation
 
-### Run with Apptainer/Singularity
+### Run with Apptainer/Singularity !!! This is under development !!! 
 
 Pooch can be run from an Apptainer/Singularity image. Download `pooch.sif` from the GitHub release assets, or build it locally with Apptainer from `pooch.def`. Bind the directory that contains your inputs and where outputs should be written, set it as the working directory inside the container, and call the bundled workflow wrapper:
 
@@ -69,7 +69,7 @@ apptainer exec \
 		-d "$sample"
 ```
 
-### Local installation
+### Local installation !! Recommended !!
 
 ```bash
 # Download the latest version of Pooch from Release tab
